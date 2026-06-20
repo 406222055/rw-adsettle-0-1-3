@@ -41,3 +41,34 @@
 2026/06/20 18:32:08 main.go:433: GET /styles.css
 2026/06/20 18:32:08 main.go:433: GET /app.js
 2026/06/20 18:32:08 main.go:433: GET /api/campaigns
+2026/06/20 21:09:15 main.go:98: listening on http://127.0.0.1:8096
+2026/06/20 21:09:38 main.go:562: GET /api/reports/monthly-settlement
+2026/06/20 21:09:54 main.go:562: GET /api/reports/monthly-settlement/export
+2026/06/20 21:10:06 main.go:562: GET /api/reports/monthly-settlement
+2026/06/20 21:12:14 main.go:98: listening on http://127.0.0.1:8096
+2026/06/20 21:12:14 main.go:562: GET /api/channels
+2026/06/20 21:12:26 main.go:562: GET /
+2026/06/20 21:12:26 main.go:562: GET /styles.css
+2026/06/20 21:12:26 main.go:562: GET /app.js
+2026/06/20 21:12:26 main.go:562: GET /api/campaigns
+2026/06/20 21:12:26 main.go:562: GET /@vite/client
+2026/06/20 21:12:32 main.go:562: GET /
+2026/06/20 21:12:32 main.go:562: GET /api/campaigns
+2026/06/20 21:12:32 main.go:562: GET /@vite/client
+2026/06/20 21:12:39 main.go:562: GET /api/campaigns/1/execution-logs
+2026/06/20 21:13:33 main.go:98: listening on http://127.0.0.1:8096
+2026/06/20 21:13:33 main.go:100: listen tcp 127.0.0.1:8096: bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.
+2026/06/20 21:14:37 main.go:98: listening on http://127.0.0.1:8096
+2026/06/20 21:14:50 main.go:562: GET /api/reports/monthly-settlement
+2026/06/20 21:14:52 main.go:562: GET /
+2026/06/20 21:14:52 main.go:562: GET /styles.css
+2026/06/20 21:14:52 main.go:562: GET /app.js
+2026/06/20 21:14:52 main.go:562: GET /@vite/client
+2026/06/20 21:15:05 main.go:562: GET /
+2026/06/20 21:15:05 main.go:562: GET /@vite/client
+2026/06/20 21:15:23 main.go:562: GET /
+2026/06/20 21:15:23 main.go:562: GET /@vite/client
+2026/06/20 21:15:24 main.go:562: GET /@vite/client
+2026/06/20 21:15:35 main.go:562: GET /styles.css
+2026/06/20 21:15:35 main.go:562: GET /app.js
+2026/06/20 21:15:35 main.go:562: GET /@vite/client

@@ -4,6 +4,14 @@ const template = document.querySelector("#campaignTemplate");
 const message = document.querySelector("#message");
 const refreshBtn = document.querySelector("#refreshBtn");
 const quotePreview = document.querySelector("#quotePreview");
+const reportMonth = document.querySelector("#reportMonth");
+const reportTable = document.querySelector("#reportTable");
+const reportEmpty = document.querySelector("#reportEmpty");
+const reportTotalCount = document.querySelector("#reportTotalCount");
+const reportTotalAmount = document.querySelector("#reportTotalAmount");
+const exportCsvBtn = document.querySelector("#exportCsvBtn");
+const tabBtns = document.querySelectorAll(".tab-btn");
+const tabContents = document.querySelectorAll(".tab-content");
 const money = new Intl.NumberFormat("zh-CN", { style: "currency", currency: "CNY" });
 const number = new Intl.NumberFormat("zh-CN");
 
@@ -164,3 +172,117 @@ refreshBtn.addEventListener("click", async () => {
 
 updatePreview();
 loadCampaigns().catch((error) => showMessage(error.message, true));
+
+function initReportMonth() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  reportMonth.value = `${y}-${m}`;
+}
+
+function switchTab(tabName) {
+  tabBtns.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+  tabContents.forEach((content) => {
+    content.classList.toggle("active", content.id === `tab-${tabName}`);
+  });
+  if (tabName === "reports") {
+    loadMonthlyReport();
+  }
+}
+
+tabBtns.forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+reportMonth.addEventListener("change", () => {
+  loadMonthlyReport();
+});
+
+async function loadMonthlyReport() {
+  const month = reportMonth.value;
+  if (!month) return;
+  try {
+    const data = await request(`/api/reports/monthly-settlement?month=${month}`);
+    renderMonthlyReport(data);
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+function renderMonthlyReport(report) {
+  const tbody = reportTable.querySelector("tbody");
+  const tfoot = reportTable.querySelector("tfoot");
+  tbody.textContent = "";
+  tfoot.textContent = "";
+
+  reportTotalCount.textContent = number.format(report.totalCount || 0);
+  reportTotalAmount.textContent = money.format(report.totalAmount || 0);
+
+  const hasData = report.rows && report.rows.length > 0;
+  reportEmpty.style.display = hasData ? "none" : "block";
+  reportTable.style.display = hasData ? "table" : "none";
+
+  if (!hasData) return;
+
+  report.rows.forEach((row) => {
+    const tr = document.createElement("tr");
+    const tdChannel = document.createElement("td");
+    tdChannel.textContent = row.channel;
+    const tdCount = document.createElement("td");
+    tdCount.className = "num";
+    tdCount.textContent = number.format(row.campaignCount || 0);
+    const tdAmount = document.createElement("td");
+    tdAmount.className = "num";
+    tdAmount.textContent = money.format(row.settlementAmount || 0);
+    tr.appendChild(tdChannel);
+    tr.appendChild(tdCount);
+    tr.appendChild(tdAmount);
+    tbody.appendChild(tr);
+  });
+
+  const trTotal = document.createElement("tr");
+  const tdTotalLabel = document.createElement("td");
+  tdTotalLabel.className = "total";
+  tdTotalLabel.textContent = "合计";
+  const tdTotalCount = document.createElement("td");
+  tdTotalCount.className = "num total";
+  tdTotalCount.textContent = number.format(report.totalCount || 0);
+  const tdTotalAmount = document.createElement("td");
+  tdTotalAmount.className = "num total";
+  tdTotalAmount.textContent = money.format(report.totalAmount || 0);
+  trTotal.appendChild(tdTotalLabel);
+  trTotal.appendChild(tdTotalCount);
+  trTotal.appendChild(tdTotalAmount);
+  tfoot.appendChild(trTotal);
+}
+
+exportCsvBtn.addEventListener("click", async () => {
+  const month = reportMonth.value;
+  if (!month) {
+    showMessage("请先选择月份", true);
+    return;
+  }
+  try {
+    const response = await fetch(`/api/reports/monthly-settlement/export?month=${month}`);
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({ error: "导出失败" }));
+      throw new Error(err.error || "导出失败");
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `monthly_settlement_${month}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showMessage("CSV 已导出下载");
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+});
+
+initReportMonth();

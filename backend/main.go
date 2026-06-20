@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,6 +64,19 @@ type ErrorResponse struct {
 	Error string `json:"error"`
 }
 
+type MonthlySettlementRow struct {
+	Channel          string  `json:"channel"`
+	SettlementAmount float64 `json:"settlementAmount"`
+	CampaignCount    int64   `json:"campaignCount"`
+}
+
+type MonthlySettlementReport struct {
+	Month       string                 `json:"month"`
+	Rows        []MonthlySettlementRow `json:"rows"`
+	TotalAmount float64                `json:"totalAmount"`
+	TotalCount  int64                  `json:"totalCount"`
+}
+
 func main() {
 	initLog()
 
@@ -74,6 +88,8 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/campaigns", store.handleCampaigns)
 	mux.HandleFunc("/api/campaigns/", store.handleCampaignByID)
+	mux.HandleFunc("/api/reports/monthly-settlement", store.handleMonthlySettlement)
+	mux.HandleFunc("/api/reports/monthly-settlement/export", store.handleMonthlySettlementExport)
 
 	frontend := filepath.Join("..", "frontend")
 	mux.Handle("/", http.FileServer(http.Dir(frontend)))
@@ -352,6 +368,119 @@ func (s *Store) findLocked(id int64) (*Campaign, bool) {
 		}
 	}
 	return nil, false
+}
+
+func (s *Store) aggregateMonthlySettlement(month string) MonthlySettlementReport {
+	report := MonthlySettlementReport{
+		Month: month,
+		Rows:  []MonthlySettlementRow{},
+	}
+
+	channelMap := make(map[string]*MonthlySettlementRow)
+
+	for _, c := range s.Campaigns {
+		if c.Status != "settled" || c.SettlementStatus != "confirmed" {
+			continue
+		}
+
+		var settledMonth string
+		if c.SettledAt != nil {
+			settledMonth = c.SettledAt.Format("2006-01")
+		} else {
+			settledMonth = c.UpdatedAt.Format("2006-01")
+		}
+
+		if settledMonth != month {
+			continue
+		}
+
+		row, exists := channelMap[c.Channel]
+		if !exists {
+			row = &MonthlySettlementRow{
+				Channel: c.Channel,
+			}
+			channelMap[c.Channel] = row
+		}
+		row.SettlementAmount = roundMoney(row.SettlementAmount + c.SettlementAmount)
+		row.CampaignCount++
+	}
+
+	for _, row := range channelMap {
+		report.Rows = append(report.Rows, *row)
+		report.TotalAmount = roundMoney(report.TotalAmount + row.SettlementAmount)
+		report.TotalCount += row.CampaignCount
+	}
+
+	sort.Slice(report.Rows, func(i, j int) bool {
+		return report.Rows[i].SettlementAmount > report.Rows[j].SettlementAmount
+	})
+
+	return report
+}
+
+func (s *Store) handleMonthlySettlement(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, ErrorResponse{Error: "不支持的请求方法"})
+		return
+	}
+
+	month := r.URL.Query().Get("month")
+	if month == "" {
+		month = time.Now().Format("2006-01")
+	}
+	if _, err := time.Parse("2006-01", month); err != nil {
+		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: "月份格式必须为 YYYY-MM"})
+		return
+	}
+
+	s.mu.Lock()
+	report := s.aggregateMonthlySettlement(month)
+	s.mu.Unlock()
+
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (s *Store) handleMonthlySettlementExport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, ErrorResponse{Error: "不支持的请求方法"})
+		return
+	}
+
+	month := r.URL.Query().Get("month")
+	if month == "" {
+		month = time.Now().Format("2006-01")
+	}
+	if _, err := time.Parse("2006-01", month); err != nil {
+		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: "月份格式必须为 YYYY-MM"})
+		return
+	}
+
+	s.mu.Lock()
+	report := s.aggregateMonthlySettlement(month)
+	s.mu.Unlock()
+
+	filename := fmt.Sprintf("monthly_settlement_%s.csv", month)
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
+
+	writer := csv.NewWriter(w)
+	defer writer.Flush()
+
+	writer.Write([]string{"\xEF\xBB\xBF渠道", "已结算活动数量", "已结算金额（元）"})
+	for _, row := range report.Rows {
+		writer.Write([]string{
+			row.Channel,
+			strconv.FormatInt(row.CampaignCount, 10),
+			fmt.Sprintf("%.2f", row.SettlementAmount),
+		})
+	}
+	if len(report.Rows) > 0 {
+		writer.Write([]string{
+			"合计",
+			strconv.FormatInt(report.TotalCount, 10),
+			fmt.Sprintf("%.2f", report.TotalAmount),
+		})
+	}
 }
 
 func (s *Store) saveLocked() error {
